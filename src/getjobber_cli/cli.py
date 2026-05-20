@@ -42,6 +42,7 @@ def register_commands():
         from getjobber_cli.commands import config_commands
         from getjobber_cli.commands import invoice_commands
         from getjobber_cli.commands import job_commands
+        from getjobber_cli.commands import products_commands
         from getjobber_cli.commands import query_commands
         from getjobber_cli.commands import quote_commands
 
@@ -98,6 +99,13 @@ def register_commands():
         invoices_app.command(name="create")(invoice_commands.create_invoice)
         invoices_app.command(name="send")(invoice_commands.send_invoice)
         app.add_typer(invoices_app)
+
+        # Register product/service catalog commands (ATX-974)
+        products_app = typer.Typer(name="products", help="Product/service catalog commands")
+        products_app.command(name="list")(products_commands.list_products)
+        products_app.command(name="get")(products_commands.get_product)
+        products_app.command(name="count")(products_commands.count_products)
+        app.add_typer(products_app)
 
         # Register query command
         app.command(name="query")(query_commands.execute_query)
