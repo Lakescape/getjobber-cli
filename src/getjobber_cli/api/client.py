@@ -34,7 +34,10 @@ def create_client(
     if not access_token:
         raise NotAuthenticatedError()
 
-    resolved_version = api_version or os.environ.get("JOBBER_API_VERSION", DEFAULT_API_VERSION)
+    raw_version = api_version if api_version is not None else os.environ.get("JOBBER_API_VERSION")
+    # .strip() guards against accidental whitespace in a shell/CI-set env var
+    # (e.g. JOBBER_API_VERSION=' 2025-01-20') becoming an invalid X-API-Version header.
+    resolved_version = (raw_version or DEFAULT_API_VERSION).strip() or DEFAULT_API_VERSION
 
     # Configure transport with authentication
     # Note: GetJobber API requires X-API-Version header
