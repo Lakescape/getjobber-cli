@@ -1,20 +1,29 @@
 """GraphQL client for GetJobber API."""
 
+import os
 from typing import Any, Dict, Optional
 
 from gql import Client, gql
 from gql.transport.requests import RequestsHTTPTransport
 
-from getjobber_cli.constants import API_BASE_URL, DEFAULT_TIMEOUT
+from getjobber_cli.constants import API_BASE_URL, DEFAULT_API_VERSION, DEFAULT_TIMEOUT
 from getjobber_cli.utils.errors import GraphQLError, JobberAPIError, NotAuthenticatedError
 
 
-def create_client(access_token: str, api_url: str = API_BASE_URL) -> Client:
+def create_client(
+    access_token: str, api_url: str = API_BASE_URL, api_version: Optional[str] = None
+) -> Client:
     """Create configured GraphQL client.
 
     Args:
         access_token: OAuth access token for authentication.
         api_url: API endpoint URL.
+        api_version: GetJobber X-API-Version header value. Defaults to
+            DEFAULT_API_VERSION, overridable via the JOBBER_API_VERSION env
+            var (e.g. to test against the same version another integration
+            pins, like InsightEngine's ingestJobberSnapshot.ts which uses
+            2025-01-20 — schema fields can differ between API versions, so
+            matching the version under test matters).
 
     Returns:
         Configured GQL Client instance.
@@ -25,6 +34,8 @@ def create_client(access_token: str, api_url: str = API_BASE_URL) -> Client:
     if not access_token:
         raise NotAuthenticatedError()
 
+    resolved_version = api_version or os.environ.get("JOBBER_API_VERSION", DEFAULT_API_VERSION)
+
     # Configure transport with authentication
     # Note: GetJobber API requires X-API-Version header
     transport = RequestsHTTPTransport(
@@ -32,7 +43,7 @@ def create_client(access_token: str, api_url: str = API_BASE_URL) -> Client:
         headers={
             "Authorization": f"Bearer {access_token}",
             "Content-Type": "application/json",
-            "X-API-Version": "2017-01-26",  # GetJobber API version
+            "X-API-Version": resolved_version,
         },
         timeout=DEFAULT_TIMEOUT,
         verify=True,

@@ -5,6 +5,13 @@ API_BASE_URL = "https://api.getjobber.com/api/graphql"
 OAUTH_AUTHORIZE_URL = "https://api.getjobber.com/api/oauth/authorize"
 OAUTH_TOKEN_URL = "https://api.getjobber.com/api/oauth/token"
 
+# GetJobber X-API-Version header. Kept at the original value for backward
+# compatibility with existing queries/mutations in this CLI — override per
+# call via JOBBER_API_VERSION to test against a newer version (e.g. 2025-01-20,
+# what InsightEngine's ingestJobberSnapshot.ts pins) without changing this
+# default for everyone.
+DEFAULT_API_VERSION = "2017-01-26"
+
 # OAuth Configuration
 DEFAULT_REDIRECT_URI = "http://localhost:8888/callback"
 CALLBACK_HOST = "localhost"
