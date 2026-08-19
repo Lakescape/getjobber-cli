@@ -5,12 +5,10 @@ from typing import Optional
 import typer
 from typing_extensions import Annotated
 
-from getjobber_cli.api.client import GraphQLClient
+from getjobber_cli.api.client import GraphQLClient, get_authenticated_client
 from getjobber_cli.api.mutations import CREATE_CLIENT, DELETE_CLIENT, UPDATE_CLIENT
 from getjobber_cli.api.queries import GET_CLIENT, LIST_CLIENTS, SEARCH_CLIENTS
-from getjobber_cli.auth.token_manager import get_token_manager
 from getjobber_cli.constants import DEFAULT_ITEMS_PER_PAGE, OUTPUT_FORMAT_TABLE
-from getjobber_cli.utils.config import get_config
 from getjobber_cli.utils.errors import GraphQLError, NotAuthenticatedError
 from getjobber_cli.utils.formatters import (
     extract_list_data,
@@ -24,25 +22,17 @@ from getjobber_cli.utils.formatters import (
 
 
 def _get_authenticated_client() -> GraphQLClient:
-    """Get authenticated GraphQL client.
-
-    Returns:
-        GraphQLClient instance.
-
-    Raises:
-        NotAuthenticatedError: If not authenticated.
-    """
-    token_manager = get_token_manager()
-    if not token_manager.is_authenticated():
-        raise NotAuthenticatedError()
-
-    access_token = token_manager.get_access_token()
-    return GraphQLClient(access_token)
+    """Get authenticated GraphQL client, refreshing tokens if needed."""
+    return get_authenticated_client()
 
 
 def list_clients(
-    limit: Annotated[int, typer.Option(help="Number of clients to retrieve")] = DEFAULT_ITEMS_PER_PAGE,
-    format: Annotated[str, typer.Option(help="Output format (table, json, csv, yaml)")] = OUTPUT_FORMAT_TABLE,
+    limit: Annotated[
+        int, typer.Option(help="Number of clients to retrieve")
+    ] = DEFAULT_ITEMS_PER_PAGE,
+    format: Annotated[
+        str, typer.Option(help="Output format (table, json, csv, yaml)")
+    ] = OUTPUT_FORMAT_TABLE,
 ):
     """List all clients."""
     try:
@@ -209,7 +199,9 @@ def update_client(
 
         # Execute mutation
         gql_client = _get_authenticated_client()
-        result = gql_client.mutate(UPDATE_CLIENT, variables={"id": client_id, "input": client_input})
+        result = gql_client.mutate(
+            UPDATE_CLIENT, variables={"id": client_id, "input": client_input}
+        )
 
         # Check for errors
         if "clientUpdate" in result:
@@ -279,7 +271,9 @@ def delete_client(
 def search_clients(
     query: Annotated[str, typer.Argument(help="Search query")],
     limit: Annotated[int, typer.Option(help="Number of results")] = DEFAULT_ITEMS_PER_PAGE,
-    format: Annotated[str, typer.Option(help="Output format (table, json, csv, yaml)")] = OUTPUT_FORMAT_TABLE,
+    format: Annotated[
+        str, typer.Option(help="Output format (table, json, csv, yaml)")
+    ] = OUTPUT_FORMAT_TABLE,
 ):
     """Search for clients."""
     try:

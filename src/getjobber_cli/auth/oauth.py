@@ -19,11 +19,29 @@ from getjobber_cli.constants import (
 )
 from getjobber_cli.utils.errors import OAuthError
 
+# Jobber (and OAuth 2.0) use invalid_grant when the refresh token is expired or revoked.
+_REFRESH_AUTH_ERROR_CODES = frozenset({"invalid_grant"})
+
+
+def is_refresh_auth_failure(error: OAuthError) -> bool:
+    """Return True if token refresh failed because the refresh token is unusable.
+
+    Network, DNS, and other transient failures must return False so callers do
+    not tell the user to run `login`.
+    """
+    error_code = (error.error_code or "").lower()
+    if error_code in _REFRESH_AUTH_ERROR_CODES:
+        return True
+    message = str(error).lower()
+    return "invalid_grant" in message or "invalid refresh" in message
+
 
 class OAuthFlow:
     """Manages OAuth 2.0 authorization flow."""
 
-    def __init__(self, client_id: str, client_secret: str, redirect_uri: str = DEFAULT_REDIRECT_URI):
+    def __init__(
+        self, client_id: str, client_secret: str, redirect_uri: str = DEFAULT_REDIRECT_URI
+    ):
         """Initialize OAuth flow.
 
         Args:

@@ -5,8 +5,14 @@ from typing import Any, Dict, Optional
 from gql import Client, gql
 from gql.transport.requests import RequestsHTTPTransport
 
+from getjobber_cli.auth.token_manager import TokenManager, get_token_manager
 from getjobber_cli.constants import API_BASE_URL, DEFAULT_TIMEOUT
-from getjobber_cli.utils.errors import GraphQLError, JobberAPIError, NotAuthenticatedError
+from getjobber_cli.utils.errors import (
+    GraphQLError,
+    JobberAPIError,
+    NotAuthenticatedError,
+    RateLimitError,
+)
 
 
 def create_client(access_token: str, api_url: str = API_BASE_URL) -> Client:
@@ -78,14 +84,13 @@ def execute_query(client: Client, query: str, variables: Optional[Dict[str, Any]
         if hasattr(e, "errors") and e.errors:
             raise GraphQLError("GraphQL query failed", errors=e.errors)
 
-        # Check for authentication errors
+        # Check for authentication errors. Callers with a token manager may
+        # refresh and retry; do not assume the user must log in yet.
         if "401" in error_message or "Unauthorized" in error_message:
-            raise NotAuthenticatedError("Authentication failed. Please login again.")
+            raise NotAuthenticatedError("Authentication failed. Access token was rejected.")
 
         # Check for rate limiting
         if "429" in error_message or "rate limit" in error_message.lower():
-            from getjobber_cli.utils.errors import RateLimitError
-
             raise RateLimitError()
 
         # Generic GraphQL error
@@ -116,13 +121,26 @@ def execute_mutation(
 class GraphQLClient:
     """Wrapper class for GraphQL client operations."""
 
-    def __init__(self, access_token: str):
+    def __init__(self, access_token: str, token_manager: Optional[TokenManager] = None):
         """Initialize GraphQL client wrapper.
 
         Args:
             access_token: OAuth access token.
+            token_manager: Optional token manager used to refresh on HTTP 401.
         """
+        self.token_manager = token_manager
         self.client = create_client(access_token)
+
+    def _execute(self, document: str, variables: Optional[Dict[str, Any]] = None) -> Dict:
+        """Execute a GraphQL operation, refreshing once on 401 if possible."""
+        try:
+            return execute_query(self.client, document, variables)
+        except NotAuthenticatedError:
+            if self.token_manager is None:
+                raise
+            access_token = self.token_manager.refresh_tokens()
+            self.client = create_client(access_token)
+            return execute_query(self.client, document, variables)
 
     def query(self, query: str, variables: Optional[Dict[str, Any]] = None) -> Dict:
         """Execute a GraphQL query.
@@ -134,7 +152,7 @@ class GraphQLClient:
         Returns:
             Query result dictionary.
         """
-        return execute_query(self.client, query, variables)
+        return self._execute(query, variables)
 
     def mutate(self, mutation: str, variables: Optional[Dict[str, Any]] = None) -> Dict:
         """Execute a GraphQL mutation.
@@ -146,4 +164,17 @@ class GraphQLClient:
         Returns:
             Mutation result dictionary.
         """
-        return execute_mutation(self.client, mutation, variables)
+        return self._execute(mutation, variables)
+
+
+def get_authenticated_client() -> GraphQLClient:
+    """Return a GraphQL client, refreshing the access token when needed.
+
+    Raises:
+        NotAuthenticatedError: If login is required.
+        TokenExpiredError: If the stored refresh token is rejected.
+        OAuthError: If refresh fails due to a network or other non-auth error.
+    """
+    token_manager = get_token_manager()
+    access_token = token_manager.ensure_access_token()
+    return GraphQLClient(access_token, token_manager=token_manager)

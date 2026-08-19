@@ -4,9 +4,18 @@ import typer
 from datetime import datetime
 
 from getjobber_cli.auth.oauth import OAuthFlow
-from getjobber_cli.auth.token_manager import get_token_manager
+from getjobber_cli.auth.token_manager import (
+    AUTH_STATUS_AUTHENTICATED,
+    AUTH_STATUS_REFRESHABLE,
+    get_token_manager,
+)
 from getjobber_cli.utils.config import get_config
-from getjobber_cli.utils.errors import ConfigurationError, OAuthError
+from getjobber_cli.utils.errors import (
+    ConfigurationError,
+    NotAuthenticatedError,
+    OAuthError,
+    TokenExpiredError,
+)
 from getjobber_cli.utils.formatters import print_error, print_info, print_success
 
 
@@ -107,7 +116,8 @@ def status():
             print_error("OAuth credentials not configured")
 
         # Check authentication
-        if token_manager.is_authenticated():
+        auth_status = token_manager.get_auth_status()
+        if auth_status == AUTH_STATUS_AUTHENTICATED:
             print_success("Status: Authenticated")
 
             # Show expiry
@@ -119,6 +129,13 @@ def status():
 
                 print_info(f"Token expires: {expiry_datetime.strftime('%Y-%m-%d %H:%M:%S')}")
                 print_info(f"Time remaining: {str(time_remaining).split('.')[0]}")
+        elif auth_status == AUTH_STATUS_REFRESHABLE:
+            print_info("Status: Access token expired (refresh available)")
+            expiry_time = token_manager.get_expiry_time()
+            if expiry_time:
+                expiry_datetime = datetime.fromtimestamp(expiry_time)
+                print_info(f"Token expired: {expiry_datetime.strftime('%Y-%m-%d %H:%M:%S')}")
+            print_info("API commands will refresh automatically.")
         else:
             print_error("Status: Not authenticated")
             print_info("Run 'getjobber-cli login' to authenticate")
@@ -132,40 +149,9 @@ def refresh():
     """Manually refresh access token."""
     try:
         token_manager = get_token_manager()
-        config = get_config()
 
-        # Check if authenticated
-        token_data = token_manager.get_tokens()
-        if not token_data:
-            print_error("Not authenticated. Please login first.")
-            raise typer.Exit(1)
-
-        # Get refresh token
-        refresh_token = token_data.get("refresh_token")
-        if not refresh_token:
-            print_error("No refresh token available. Please login again.")
-            raise typer.Exit(1)
-
-        # Get OAuth credentials
-        if not config.is_configured():
-            print_error("OAuth credentials not configured.")
-            raise typer.Exit(1)
-
-        client_id = config.get("client_id")
-        client_secret = config.get("client_secret")
-
-        # Refresh token
         print_info("Refreshing access token...")
-        oauth_flow = OAuthFlow(client_id=client_id, client_secret=client_secret)
-        token_response = oauth_flow.refresh_access_token(refresh_token)
-
-        # Store new tokens
-        token_manager.store_tokens(
-            access_token=token_response["access_token"],
-            refresh_token=token_response.get("refresh_token", refresh_token),
-            expires_in=token_response.get("expires_in", 3600),
-            token_type=token_response.get("token_type", "Bearer"),
-        )
+        token_manager.refresh_tokens()
 
         print_success("Access token refreshed successfully!")
 
@@ -175,9 +161,15 @@ def refresh():
             expiry_datetime = datetime.fromtimestamp(expiry_time)
             print_info(f"Token expires at: {expiry_datetime.strftime('%Y-%m-%d %H:%M:%S')}")
 
+    except (NotAuthenticatedError, TokenExpiredError) as e:
+        print_error(str(e))
+        raise typer.Exit(1)
+    except ConfigurationError as e:
+        print_error(str(e))
+        raise typer.Exit(1)
     except OAuthError as e:
+        # Transient/network failures must not tell the user to login.
         print_error(f"Token refresh failed: {str(e)}")
-        print_info("Please login again: getjobber-cli login")
         raise typer.Exit(1)
     except Exception as e:
         print_error(f"Error refreshing token: {str(e)}")

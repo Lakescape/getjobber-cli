@@ -18,8 +18,7 @@ from typing import Optional
 import typer
 from typing_extensions import Annotated
 
-from getjobber_cli.api.client import GraphQLClient
-from getjobber_cli.auth.token_manager import get_token_manager
+from getjobber_cli.api.client import GraphQLClient, get_authenticated_client
 from getjobber_cli.constants import DEFAULT_ITEMS_PER_PAGE, OUTPUT_FORMAT_TABLE
 from getjobber_cli.utils.errors import GraphQLError, NotAuthenticatedError
 from getjobber_cli.utils.formatters import (
@@ -69,17 +68,18 @@ query ProductOrService($id: EncodedId!) {
 
 
 def _get_authenticated_client() -> GraphQLClient:
-    """Get an authenticated GraphQL client (same pattern as quote_commands)."""
-    token_manager = get_token_manager()
-    if not token_manager.is_authenticated():
-        raise NotAuthenticatedError()
-    return GraphQLClient(token_manager.get_access_token())
+    """Get an authenticated GraphQL client, refreshing tokens if needed."""
+    return get_authenticated_client()
 
 
 def list_products(
     limit: Annotated[int, typer.Option(help="Max products to retrieve")] = DEFAULT_ITEMS_PER_PAGE,
-    category: Annotated[Optional[str], typer.Option(help="Filter by category (case-insensitive)")] = None,
-    format: Annotated[str, typer.Option(help="Output format: table, json, csv, yaml")] = OUTPUT_FORMAT_TABLE,
+    category: Annotated[
+        Optional[str], typer.Option(help="Filter by category (case-insensitive)")
+    ] = None,
+    format: Annotated[
+        str, typer.Option(help="Output format: table, json, csv, yaml")
+    ] = OUTPUT_FORMAT_TABLE,
 ):
     """List products and services from Jobber, walking pagination as needed."""
     try:
@@ -126,11 +126,16 @@ def list_products(
     except GraphQLError as e:
         print_error(f"GraphQL error: {e}")
         raise typer.Exit(code=1)
+    except Exception as e:
+        print_error(f"Unexpected error: {str(e)}")
+        raise typer.Exit(code=1)
 
 
 def get_product(
     product_id: Annotated[str, typer.Argument(help="Jobber EncodedId for the product/service")],
-    format: Annotated[str, typer.Option(help="Output format: table, json, csv, yaml")] = OUTPUT_FORMAT_TABLE,
+    format: Annotated[
+        str, typer.Option(help="Output format: table, json, csv, yaml")
+    ] = OUTPUT_FORMAT_TABLE,
 ):
     """Fetch a single product/service by id."""
     try:
@@ -150,6 +155,9 @@ def get_product(
     except GraphQLError as e:
         print_error(f"GraphQL error: {e}")
         raise typer.Exit(code=1)
+    except Exception as e:
+        print_error(f"Unexpected error: {str(e)}")
+        raise typer.Exit(code=1)
 
 
 def count_products():
@@ -167,4 +175,7 @@ def count_products():
         raise typer.Exit(code=1)
     except GraphQLError as e:
         print_error(f"GraphQL error: {e}")
+        raise typer.Exit(code=1)
+    except Exception as e:
+        print_error(f"Unexpected error: {str(e)}")
         raise typer.Exit(code=1)

@@ -6,20 +6,14 @@ from typing import Optional
 import typer
 from typing_extensions import Annotated
 
-from getjobber_cli.api.client import GraphQLClient
-from getjobber_cli.auth.token_manager import get_token_manager
+from getjobber_cli.api.client import GraphQLClient, get_authenticated_client
 from getjobber_cli.utils.errors import GraphQLError, NotAuthenticatedError
 from getjobber_cli.utils.formatters import format_output, print_error
 
 
 def _get_authenticated_client() -> GraphQLClient:
-    """Get authenticated GraphQL client."""
-    token_manager = get_token_manager()
-    if not token_manager.is_authenticated():
-        raise NotAuthenticatedError()
-
-    access_token = token_manager.get_access_token()
-    return GraphQLClient(access_token)
+    """Get authenticated GraphQL client, refreshing tokens if needed."""
+    return get_authenticated_client()
 
 
 def execute_query(
@@ -37,7 +31,9 @@ def execute_query(
                 print_error("No query provided")
                 raise typer.Exit(1)
             # Remove comment lines
-            query = "\n".join([line for line in query.split("\n") if not line.strip().startswith("#")])
+            query = "\n".join(
+                [line for line in query.split("\n") if not line.strip().startswith("#")]
+            )
         elif file:
             # Read from file
             if not file.exists():

@@ -5,10 +5,9 @@ from typing import Optional
 import typer
 from typing_extensions import Annotated
 
-from getjobber_cli.api.client import GraphQLClient
+from getjobber_cli.api.client import GraphQLClient, get_authenticated_client
 from getjobber_cli.api.mutations import CREATE_INVOICE, SEND_INVOICE
 from getjobber_cli.api.queries import GET_INVOICE, LIST_INVOICES
-from getjobber_cli.auth.token_manager import get_token_manager
 from getjobber_cli.constants import DEFAULT_ITEMS_PER_PAGE, OUTPUT_FORMAT_TABLE
 from getjobber_cli.utils.errors import GraphQLError, NotAuthenticatedError
 from getjobber_cli.utils.formatters import (
@@ -23,20 +22,19 @@ from getjobber_cli.utils.formatters import (
 
 
 def _get_authenticated_client() -> GraphQLClient:
-    """Get authenticated GraphQL client."""
-    token_manager = get_token_manager()
-    if not token_manager.is_authenticated():
-        raise NotAuthenticatedError()
-
-    access_token = token_manager.get_access_token()
-    return GraphQLClient(access_token)
+    """Get authenticated GraphQL client, refreshing tokens if needed."""
+    return get_authenticated_client()
 
 
 def list_invoices(
-    limit: Annotated[int, typer.Option(help="Number of invoices to retrieve")] = DEFAULT_ITEMS_PER_PAGE,
+    limit: Annotated[
+        int, typer.Option(help="Number of invoices to retrieve")
+    ] = DEFAULT_ITEMS_PER_PAGE,
     status: Annotated[Optional[str], typer.Option(help="Filter by status")] = None,
     unpaid: Annotated[bool, typer.Option(help="Show only unpaid invoices")] = False,
-    format: Annotated[str, typer.Option(help="Output format (table, json, csv, yaml)")] = OUTPUT_FORMAT_TABLE,
+    format: Annotated[
+        str, typer.Option(help="Output format (table, json, csv, yaml)")
+    ] = OUTPUT_FORMAT_TABLE,
 ):
     """List all invoices."""
     try:
